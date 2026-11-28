@@ -14,6 +14,12 @@ class Store:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
+        # 复核过程单据不作为一个业务模块计数，单独放在文档区，
+        # 避免把「对照取证单」「统计回执」混入 18 个业务模块的列表。
+        self._documents: dict[str, list[dict[str, Any]]] = {
+            "comparison_evidence": [],
+            "stat_receipt": [],
+        }
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)
@@ -26,6 +32,9 @@ class Store:
             if int(row.get("id", 0)) == entry_id:
                 return row
         return None
+
+    def documents(self, kind: str) -> list[dict[str, Any]]:
+        return self._documents.setdefault(kind, [])
 
     def overview(self) -> dict[str, object]:
         modules: list[dict[str, object]] = []

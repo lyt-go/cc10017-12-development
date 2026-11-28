@@ -10,7 +10,8 @@
 ```text
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
-│   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/WorkbenchView.vue|tsx  通用模块工作台
+│   ├── src/views/ParameterStatView.vue 参数统计取证复核工作台
 │   ├── src/data/modules.ts              18个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
@@ -68,6 +69,41 @@ npm run dev
 | 质量审查 | `quality_check` | 审查记录 | 审查对象、审查类型、审查标准 |
 | 仪器标定 | `equipment_calib` | 标定记录 | 仪器名称、仪器编号、标定日期 |
 | 数据归档 | `data_archive` | 归档档案 | 归档对象、归档类型、数据量 |
+
+## 参数统计复核取证
+
+参数统计需要用同孔原位测试相互校核。除 18 个业务模块外，复核过程另有两类单据，
+它们不计入模块数量，存放在 `store.documents()`：
+
+- **对照取证单** `comparison_evidence`：按测试类型和深度列出同孔可比测次，
+  区分「可比」「仅解释（异常标记）」「拒绝：跳级 / 超出容许误差」，
+  并单独标出补报后命中容许误差、但测试员原组合未选用的新测次；
+- **统计回执** `stat_receipt`：复核通过后返回实际入样测次，可逐笔查询原位测试。
+
+规则：
+
+- 对照组合的两条记录必须属于同工程、同一钻孔、同一试验类型；
+- 补报第三测次也命中容许误差时，原组合不能直接沿用，取证单会给出
+  `verdict = 不能直接沿用原组合，需退回核对新测次`；
+- 带异常标记的测次只能解释争议，跳级测次作为已确认的计数记录须拒绝；
+- 已发布统计按实际采用的参考深度和原始测次核对，不接受新一轮测次替换历史依据；
+- 复核请求必须关联对照取证单，样本数量按真正采用的测次重新核定，
+  同一测次在一轮样本量中只计一次。
+
+接口（必须先于通用 `/{module}` 路由注册，见 `app/routers/__init__.py`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/in_situ_test/comparables?borehole=&test_type=&depth=&tolerance=` | 按测试类型和深度查找同孔可比测次 |
+| POST | `/api/parameter_stat/comparison_evidence` | 生成对照取证单，`values` 含 `borehole`、`test_type`、`reference_depth`、`selected_occurrence_ids`（两条）、可选 `statistic_id` |
+| GET | `/api/parameter_stat/comparison_evidence/{id}` | 取证单详情 |
+| POST | `/api/parameter_stat/{id}/actions` | `action=复核通过` 时附带 `evidence_id`、`adopted_occurrence_ids`、可选 `reference_depth` |
+| GET | `/api/parameter_stat/{id}/receipt` | 该统计成果的复核回执 |
+| GET | `/api/in_situ_test/{id}` | 逐笔查询原位测试 |
+
+示例数据里 ZK-A1 12m 附近已有 WS-A1-03（11.98）、WS-A1-04（12.02）、
+补报 WS-A1-05（12.00）、异常标记 WS-A1-06（11.99）和跳级 WS-A1-07（12.60）；
+统计成果 4 是已发布统计，冻结参考深度 12.00m、采用测次 4、5。
 
 ## 约定
 
